@@ -290,6 +290,7 @@ class HomeScreenState extends State<HomeScreen> {
                     _PageHeader(
                       compact: compact,
                       narrow: phone,
+                      tight: constraints.maxWidth < 380,
                       comfortable: tallPhone,
                       onShare: _share,
                       onInformation: _openInformation,
@@ -401,6 +402,10 @@ class HomeScreenState extends State<HomeScreen> {
 class _PageHeader extends StatelessWidget {
   final bool compact;
   final bool narrow;
+
+  /// Small phones (under 380 px, e.g. 360 and 375) where four full-size
+  /// buttons would shrink the title too much.
+  final bool tight;
   final bool comfortable;
   final VoidCallback onShare;
   final VoidCallback onInformation;
@@ -409,6 +414,7 @@ class _PageHeader extends StatelessWidget {
   const _PageHeader({
     required this.compact,
     required this.narrow,
+    required this.tight,
     required this.comfortable,
     required this.onShare,
     required this.onInformation,
@@ -441,14 +447,16 @@ class _PageHeader extends StatelessWidget {
         : compact
         ? 20.0
         : 30.0;
-    // Four buttons on a phone: slightly smaller so the title still fits.
+    // Four buttons on a small phone: slightly smaller so the title stays
+    // readable. Wider phones keep the 44 px touch target.
+    final shrink = installable && tight;
     final buttonSize = narrow
-        ? (installable ? 40.0 : 44.0)
+        ? (shrink ? 40.0 : 44.0)
         : compact
         ? 44.0
         : 56.0;
     final iconSize = narrow
-        ? (installable ? 20.0 : 21.0)
+        ? (shrink ? 20.0 : 21.0)
         : compact
         ? 21.0
         : 27.0;

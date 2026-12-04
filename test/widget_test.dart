@@ -371,7 +371,16 @@ void main() {
     final installState = pwaInstallMode as ValueNotifier<PwaInstallMode>;
     tearDown(() => installState.value = PwaInstallMode.none);
 
-    for (final size in const [Size(320, 700), Size(360, 740), Size(412, 915)]) {
+    // Width → header button size: small phones trade 4 px for title room,
+    // the rest keep the 44 px touch target.
+    const buttonSizes = {
+      Size(320, 700): 40.0,
+      Size(360, 740): 40.0,
+      Size(375, 667): 40.0,
+      Size(390, 844): 44.0,
+      Size(412, 915): 44.0,
+    };
+    for (final MapEntry(key: size, value: buttonSize) in buttonSizes.entries) {
       testWidgets('header shows install button without overflow at $size', (
         WidgetTester tester,
       ) async {
@@ -383,6 +392,12 @@ void main() {
 
         expect(find.byTooltip('Pasang aplikasi'), findsOneWidget);
         expect(find.text('LingkunganSehat'), findsOneWidget);
+        for (final tooltip in ['Pasang aplikasi', 'Bagikan', 'Pengaturan']) {
+          expect(
+            tester.getSize(find.byTooltip(tooltip)),
+            Size.square(buttonSize),
+          );
+        }
         expect(tester.takeException(), isNull);
       });
     }
