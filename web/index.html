@@ -60,7 +60,12 @@
         return window.matchMedia('(display-mode: standalone)').matches ||
           window.navigator.standalone === true;
       },
-      isIos() { return /iphone|ipad|ipod/i.test(window.navigator.userAgent); },
+      isIos() {
+        const ua = window.navigator.userAgent;
+        // iPadOS 13+ Safari reports a Mac user agent; only iPads have touch.
+        return /iphone|ipad|ipod/i.test(ua) ||
+          (/macintosh/i.test(ua) && window.navigator.maxTouchPoints > 1);
+      },
       isDismissed() {
         try { return localStorage.getItem('lingkungan_sehat.install_dismissed') === '1'; }
         catch (_) { return false; }
