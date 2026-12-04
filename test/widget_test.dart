@@ -402,6 +402,35 @@ void main() {
       });
     }
 
+    testWidgets('banner offers install and hides after closing', (
+      WidgetTester tester,
+    ) async {
+      installState.value = PwaInstallMode.prompt;
+      await tester.pumpWidget(
+        const MaterialApp(home: Scaffold(body: InstallBanner())),
+      );
+
+      expect(find.byKey(const Key('install-banner')), findsOneWidget);
+      expect(find.text('Pasang'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Tutup'));
+      await tester.pump();
+      expect(find.byKey(const Key('install-banner')), findsNothing);
+    });
+
+    testWidgets('banner on iPhone shows the steps instead of a button', (
+      WidgetTester tester,
+    ) async {
+      installState.value = PwaInstallMode.iosHint;
+      await tester.pumpWidget(
+        const MaterialApp(home: Scaffold(body: InstallBanner())),
+      );
+
+      expect(find.byKey(const Key('install-banner')), findsOneWidget);
+      expect(find.textContaining('Tambah ke Layar Utama'), findsOneWidget);
+      expect(find.text('Pasang'), findsNothing);
+    });
+
     testWidgets('header has no install button when not installable', (
       WidgetTester tester,
     ) async {

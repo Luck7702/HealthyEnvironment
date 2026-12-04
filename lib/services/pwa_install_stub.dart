@@ -10,6 +10,6 @@ final ValueListenable<PwaInstallMode> pwaInstallMode = ValueNotifier(
 
 Future<bool> promptPwaInstall() async => false;
 
-bool pwaBannerDismissed() => true;
+bool pwaBannerDismissed() => false;
 
 void dismissPwaBanner() {}
