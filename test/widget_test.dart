@@ -373,14 +373,14 @@ void main() {
 
     // Width → header button size: small phones trade 4 px for title room,
     // the rest keep the 44 px touch target.
-    const buttonSizes = {
-      Size(320, 700): 40.0,
-      Size(360, 740): 40.0,
-      Size(375, 667): 40.0,
-      Size(390, 844): 44.0,
-      Size(412, 915): 44.0,
-    };
-    for (final MapEntry(key: size, value: buttonSize) in buttonSizes.entries) {
+    const buttonSizes = [
+      (Size(320, 700), 40.0),
+      (Size(360, 740), 40.0),
+      (Size(375, 667), 40.0),
+      (Size(390, 844), 44.0),
+      (Size(412, 915), 44.0),
+    ];
+    for (final (size, buttonSize) in buttonSizes) {
       testWidgets('header shows install button without overflow at $size', (
         WidgetTester tester,
       ) async {
