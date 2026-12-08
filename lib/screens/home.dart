@@ -8,7 +8,6 @@ import 'package:lingkungan_sehat/models/weather.dart';
 import 'package:lingkungan_sehat/screens/information.dart';
 import 'package:lingkungan_sehat/screens/settings.dart';
 import 'package:lingkungan_sehat/services/environment.dart';
-import 'package:lingkungan_sehat/services/location_preferences.dart';
 import 'package:lingkungan_sehat/widgets/brand_mark.dart';
 import 'package:lingkungan_sehat/widgets/env_stats.dart';
 import 'package:lingkungan_sehat/widgets/location_bar.dart';
@@ -42,8 +41,7 @@ class HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
 
-    _activeQuery = readSavedLocation();
-    initializeEnvironment(query: _activeQuery);
+    initializeEnvironment();
     _refreshTimer = Timer.periodic(
       const Duration(minutes: 5),
       (_) => initializeEnvironment(showLoading: false),
@@ -92,9 +90,6 @@ class HomeScreenState extends State<HomeScreen> {
     if (!mounted || requestId != _environmentRequestId) return;
 
     if (freshData.status == EnvironmentStatus.success) {
-      if (effectiveQuery != null && effectiveQuery.isNotEmpty) {
-        saveLocation(effectiveQuery);
-      }
       setState(() {
         envData = freshData;
         loading = false;
