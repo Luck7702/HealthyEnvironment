@@ -325,4 +325,82 @@ void main() {
     expect(find.text('40-70%'), findsOneWidget);
     expect(find.text('Nyaman'), findsWidgets);
   });
+  Future<void> pullToRefresh(WidgetTester tester) async {
+    await tester.fling(
+      find.byType(SingleChildScrollView).first,
+      const Offset(0, 400),
+      1000,
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('pull to refresh switches manual location back to live', (
+    WidgetTester tester,
+  ) async {
+    final key = GlobalKey<HomeScreenState>();
+    final queries = <String?>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(
+          key: key,
+          environmentLoader: ({String? query}) async {
+            queries.add(query);
+            return EnvData(
+              location: query ?? 'Ciledug 1',
+              localTime: environment.localTime,
+              weather: environment.weather,
+              status: EnvironmentStatus.success,
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(queries, [null]);
+
+    await key.currentState!.initializeEnvironment(query: 'Bandung');
+    await tester.pumpAndSettle();
+    expect(find.text('Bandung'), findsOneWidget);
+
+    await pullToRefresh(tester);
+
+    expect(queries.last, isNull);
+    expect(find.text('Ciledug 1'), findsOneWidget);
+
+    await key.currentState!.initializeEnvironment();
+    await tester.pumpAndSettle();
+    expect(queries.last, isNull);
+  });
+
+  testWidgets('pull to refresh retries live location from failure state', (
+    WidgetTester tester,
+  ) async {
+    var calls = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(
+          environmentLoader: ({String? query}) async {
+            calls++;
+            if (calls == 1) {
+              return const EnvData(
+                location: '',
+                weather: Weather.emptyWeather,
+                status: EnvironmentStatus.locationUnavailable,
+              );
+            }
+            return environment;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Lokasi perlu diperbarui'), findsOneWidget);
+
+    await pullToRefresh(tester);
+
+    expect(calls, 2);
+    expect(find.text('Ciledug 1'), findsOneWidget);
+  });
 }

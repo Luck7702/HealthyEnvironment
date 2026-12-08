@@ -110,6 +110,11 @@ class HomeScreenState extends State<HomeScreen> {
     });
   }
 
+  Future<void> _refreshLiveLocation() {
+    _activeQuery = null;
+    return initializeEnvironment(showLoading: false);
+  }
+
   void _openLocationSearch() {
     showInputPrompt(context, (value) {
       if (value.trim().isNotEmpty) {
@@ -335,7 +340,15 @@ class HomeScreenState extends State<HomeScreen> {
                   ],
                 ),
               );
-              return hasData ? SingleChildScrollView(child: content) : content;
+              return RefreshIndicator(
+                onRefresh: _refreshLiveLocation,
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  child: hasData
+                      ? content
+                      : SizedBox(height: constraints.maxHeight, child: content),
+                ),
+              );
             },
           ),
         ),
