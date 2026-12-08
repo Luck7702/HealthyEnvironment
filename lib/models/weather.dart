@@ -2,7 +2,21 @@ import 'dart:math' as math;
 
 enum RiskState { unknown, incomplete, known }
 
+/// What a piece of advice is about.
+enum Hazard { air, uv, heat, weather, smoke }
+
+class Advice {
+  final Hazard hazard;
+  final String text;
+
+  const Advice(this.hazard, this.text);
+}
+
 class Weather {
+  /// Estimated ISPU (Indonesian air quality index); drives the risk score.
+  final int? ispu;
+
+  /// Estimated US EPA AQI, shown only for comparison.
   final int? aqi;
   final double? uv;
   final double? temp;
@@ -10,28 +24,27 @@ class Weather {
   final String? condition;
   final int? conditionCode;
 
+  /// WeatherAPI `is_day`: true in daylight, false at night, null if unknown.
+  final bool? isDay;
+
   const Weather({
+    this.ispu,
     this.aqi,
     this.uv,
     this.temp,
     this.humidity,
     this.condition,
     this.conditionCode,
+    this.isDay,
   });
 
   Map<String, double> get componentSeverity {
     final values = <String, double>{};
-    if (aqi != null) values['AQI'] = _band(aqi!.toDouble(), 51, 151, 301);
+    // ISPU: Baik ≤50 Rendah, Sedang 51–100, Tidak Sehat and worse ≥101 Tinggi.
+    if (ispu != null) values['ISPU'] = _band(ispu!.toDouble(), 51, 101, 301);
     if (uv != null) values['UV'] = _band(uv!, 3, 8, 11);
-    if (temp != null) {
-      final heat = _band(heatIndex ?? temp!, 30, 35, 40);
-      final cold = temp! <= 0
-          ? 1.0
-          : temp! < 15
-          ? 0.5
-          : 0.0;
-      values['Suhu'] = heat > cold ? heat : cold;
-    }
+    final heat = heatSeverity;
+    if (heat != null) values['Suhu'] = heat;
     final weather = _conditionSeverity;
     if (weather != null) values['Cuaca'] = weather;
     return values;
@@ -69,6 +82,75 @@ class Weather {
     return (heatIndexF - 32) * 5 / 9;
   }
 
+  /// Dew point in °C from [temp] and [humidity] (Magnus formula with
+  /// a = 17.62, b = 243.12 °C).
+  double? get dewPoint {
+    if (temp == null || humidity == null) return null;
+    if (humidity! <= 0 || humidity! > 100) return null;
+    const a = 17.62;
+    const b = 243.12;
+    final gamma = math.log(humidity! / 100) + a * temp! / (b + temp!);
+    return b * gamma / (a - gamma);
+  }
+
+  /// NWS summer dew point comfort level, for information only (not scored):
+  /// 0 dry and comfortable (≤ 55 °F), 1 sticky (55–65 °F),
+  /// 2 oppressive (≥ 65 °F). Source: NWS, https://www.weather.gov/arx/heat_index
+  int? get dewPointComfort {
+    final celsius = dewPoint;
+    if (celsius == null) return null;
+    final fahrenheit = celsius * 9 / 5 + 32;
+    if (fahrenheit <= 55) return 0;
+    if (fahrenheit < 65) return 1;
+    return 2;
+  }
+
+  /// NWS heat index classification of [heatIndex] (or air temperature when
+  /// humidity is unavailable): 0 below Caution, 1 Caution (80–90 °F),
+  /// 2 Extreme Caution (90–103 °F), 3 Danger (103–124 °F),
+  /// 4 Extreme Danger (125 °F or higher).
+  /// Source: NWS, https://www.weather.gov/ama/heatindex
+  int? get heatCategory {
+    final celsius = heatIndex ?? temp;
+    if (celsius == null) return null;
+    final fahrenheit = celsius * 9 / 5 + 32;
+    if (fahrenheit < 80) return 0;
+    if (fahrenheit < 90) return 1;
+    if (fahrenheit < 103) return 2;
+    if (fahrenheit < 125) return 3;
+    return 4;
+  }
+
+  /// Daylight with clear or partly cloudy sky. Heat index values assume shade;
+  /// full sun can add up to 15 °F (NWS).
+  bool get inDirectSun {
+    if (isDay != true) return false;
+    final code = conditionCode;
+    if (code != null) return code == 1000 || code == 1003;
+    return RegExp(r'sunny|clear|partly|cerah').hasMatch(
+      condition?.toLowerCase() ?? '',
+    );
+  }
+
+  /// [heatCategory] raised one level in direct sun, following OSHA's
+  /// "Using the Heat Index" advice to take the steps of the next highest risk
+  /// level when working in direct sun.
+  int? get heatRiskCategory {
+    final category = heatCategory;
+    if (category == null) return null;
+    return inDirectSun ? math.min(category + 1, 4) : category;
+  }
+
+  /// Rendah below Extreme Caution, Sedang at Extreme Caution, Tinggi at
+  /// Danger and above.
+  double? get heatSeverity => switch (heatRiskCategory) {
+    null => null,
+    0 || 1 => 0,
+    2 => 0.5,
+    3 => 0.75,
+    _ => 1,
+  };
+
   double _band(double value, double moderate, double high, double extreme) {
     if (value < moderate) return 0;
     if (value < high) return 0.5;
@@ -104,6 +186,8 @@ class Weather {
         1069,
         1072,
         1114,
+        1135,
+        1147,
         1150,
         1153,
         1168,
@@ -129,16 +213,15 @@ class Weather {
       }.contains(code)) {
         return 0.5;
       }
-      if ({1000, 1003, 1006, 1009, 1030, 1135, 1147}.contains(code)) return 0;
+      if ({1000, 1003, 1006, 1009, 1030}.contains(code)) return 0;
     }
     if (_hasThunder || text.contains('blizzard')) return 1;
     if (RegExp(r'rain|hujan|drizzle|gerimis|sleet|salju|snow').hasMatch(text)) {
       return 0.5;
     }
     if (_hasSmokeOrHaze) return 0.5;
-    if (RegExp(
-      r'clear|sunny|cloud|overcast|mist|fog|cerah|berawan|kabut',
-    ).hasMatch(text)) {
+    if (RegExp(r'fog|kabut').hasMatch(text)) return 0.5;
+    if (RegExp(r'clear|sunny|cloud|overcast|mist|cerah|berawan').hasMatch(text)) {
       return 0;
     }
     if (text.isEmpty || text == 'not specified') return null;
@@ -163,7 +246,7 @@ class Weather {
 
   RiskState get riskState {
     if (componentSeverity.isEmpty) return RiskState.unknown;
-    return aqi != null && uv != null && temp != null
+    return ispu != null && uv != null && temp != null
         ? RiskState.known
         : RiskState.incomplete;
   }
@@ -182,58 +265,53 @@ class Weather {
     RiskState.known => 'Risiko berdasarkan data lingkungan saat ini.',
   };
 
-  List<String> get recommendations {
-    final recs = <String>[];
-    if (aqi != null) {
-      if (aqi! >= 151) {
-        recs.add('Kurangi aktivitas luar; gunakan masker yang sesuai.');
-      } else if (aqi! >= 101) {
-        recs.add('Kelompok sensitif sebaiknya kurangi aktivitas luar.');
-      } else if (aqi! >= 51) {
-        recs.add('Pertimbangkan mengurangi aktivitas berat di luar.');
+  /// Advice texts, in display order.
+  List<String> get recommendations => [for (final a in advice) a.text];
+
+  /// Advice for the current readings, each tagged with the hazard it
+  /// addresses so the UI can pick an icon without parsing the text.
+  List<Advice> get advice {
+    final recs = <Advice>[];
+    void add(Hazard hazard, String text) => recs.add(Advice(hazard, text));
+    // Advice for "setiap orang" (and sensitive groups at Sedang) from
+    // Permen LHK P.14/2020 Lampiran II.
+    if (ispu != null) {
+      if (ispu! >= 301) {
+        add(Hazard.air, 'Hindari semua aktivitas di luar.');
+      } else if (ispu! >= 201) {
+        add(Hazard.air, 'Hindari aktivitas fisik yang terlalu lama di luar ruangan.');
+      } else if (ispu! >= 101) {
+        add(Hazard.air, 'Kurangi aktivitas fisik yang terlalu lama di luar ruangan.');
+      } else if (ispu! >= 51) {
+        add(Hazard.air, 'Kelompok sensitif: kurangi aktivitas fisik yang terlalu lama atau berat.');
       }
     }
     if (uv != null) {
       if (uv! >= 8) {
-        recs.add(
-          'Cari tempat teduh; gunakan jaket lengan panjang dan tabir surya.',
-        );
+        add(Hazard.uv, 'Cari tempat teduh; gunakan jaket lengan panjang dan tabir surya.');
       } else if (uv! >= 3) {
-        recs.add(
-          'Gunakan jaket lengan panjang dan tabir surya saat berkendara.',
-        );
+        add(Hazard.uv, 'Gunakan jaket lengan panjang dan tabir surya saat berkendara.');
       }
     }
-    if (temp != null) {
-      final perceivedHeat = heatIndex ?? temp!;
-      if (perceivedHeat >= 35) {
-        recs.add(
-          'Cari tempat teduh, minum cukup, dan kurangi aktivitas berat.',
-        );
-      } else if (perceivedHeat >= 30) {
-        recs.add('Minum cukup dan beristirahat dari panas.');
-      } else if (temp! <= 0) {
-        recs.add('Gunakan pakaian hangat dan batasi paparan dingin.');
-      } else if (temp! < 15) {
-        recs.add('Gunakan pakaian hangat saat berada di luar.');
+    final heat = heatSeverity;
+    if (heat != null) {
+      if (heat >= 0.75) {
+        add(Hazard.heat, 'Cari tempat teduh, minum cukup, dan kurangi aktivitas berat.');
+      } else if (heat >= 0.5) {
+        add(Hazard.heat, 'Minum cukup dan beristirahat dari panas.');
       }
-    }
-    if (humidity != null && humidity! < 40) {
-      recs.add('Minum cukup karena udara kering.');
     }
     final severity = _conditionSeverity;
     if (_hasThunder) {
-      recs.add('Berlindung di dalam saat ada petir.');
+      add(Hazard.weather, 'Berlindung di dalam saat ada petir.');
     } else if (_hasSmokeOrHaze) {
-      if (aqi == null || aqi! < 51) {
-        recs.add(
-          'Kurangi aktivitas luar dan gunakan masker saat udara berasap.',
-        );
+      if (ispu == null || ispu! < 51) {
+        add(Hazard.smoke, 'Kurangi aktivitas luar dan gunakan masker saat udara berasap.');
       }
     } else if (severity != null && severity >= 0.5) {
-      recs.add('Waspadai cuaca buruk; berhati-hati saat berkendara.');
+      add(Hazard.weather, 'Waspadai cuaca buruk; berhati-hati saat berkendara.');
     }
-    return recs.toSet().toList();
+    return recs;
   }
 
   static const emptyWeather = Weather();

@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 
+import 'package:lingkungan_sehat/models/airquality.dart';
 import 'package:lingkungan_sehat/models/weather.dart';
 import 'package:lingkungan_sehat/services/environment.dart';
 
@@ -64,6 +66,25 @@ void main() {
     expect(result['temp'], 30.4);
     expect(result['condition'], 'Sunny');
     expect(result['conditionCode'], 1000);
+    expect(result.containsKey('isDay'), isFalse);
+    expect(result['ispu'], pm25ISPU(10.0));
+    expect(result['aqi'], isNotNull);
+  });
+
+  test('day/night flag maps to isDay and ignores invalid values', () {
+    Map<String, dynamic> parse(dynamic isDay) =>
+        EnvironmentService.parseEnvironmentPayload({
+          'location': {'name': 'Jakarta', 'localtime': '2026-11-11 12:00'},
+          'current': {
+            'temp_c': 31.0,
+            'is_day': isDay,
+            'condition': {'text': 'Sunny', 'code': 1000},
+          },
+        });
+
+    expect(parse(1)['isDay'], isTrue);
+    expect(parse(0)['isDay'], isFalse);
+    expect(parse('1').containsKey('isDay'), isFalse);
   });
 
   test('partial payload preserves valid readings', () {
@@ -99,5 +120,28 @@ void main() {
 
     expect(data.status, EnvironmentStatus.serverMisconfigured);
     expect(data.location, 'Bandung');
+  });
+
+  test('GPS position is rounded to two decimals before requesting', () async {
+    String? requested;
+    await loadEnvironment(
+      locationResolver: () async => Position(
+        latitude: -6.200412,
+        longitude: 106.816633,
+        timestamp: DateTime(2026),
+        accuracy: 0,
+        altitude: 0,
+        altitudeAccuracy: 0,
+        heading: 0,
+        headingAccuracy: 0,
+        speed: 0,
+        speedAccuracy: 0,
+      ),
+      fetcher: (query) async {
+        requested = query;
+        return {'status': EnvironmentStatus.networkError};
+      },
+    );
+    expect(requested, '-6.20,106.82');
   });
 }

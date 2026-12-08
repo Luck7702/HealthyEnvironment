@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="id">
 <head>
   <!--
     If you are serving your web app in a path other than the root, change the
@@ -18,8 +18,22 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="A new Flutter project.">
-  <meta name="theme-color" content="#EAF7EF">
+  <meta name="description" content="Cek risiko kesehatan di luar ruangan di lokasimu sekarang: kualitas udara (ISPU), UV, panas, dan cuaca, dengan saran singkat untuk pengendara.">
+  <link rel="canonical" href="https://app.lingkungansehat.my.id/">
+
+  <!-- Link previews (WhatsApp, Facebook, X, Telegram) -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="LingkunganSehat">
+  <meta property="og:locale" content="id_ID">
+  <meta property="og:url" content="https://app.lingkungansehat.my.id/">
+  <meta property="og:title" content="LingkunganSehat: cek risiko kesehatan di luar ruangan">
+  <meta property="og:description" content="Kualitas udara (ISPU), UV, panas, dan cuaca di lokasimu sekarang, dengan saran singkat untuk pengendara.">
+  <meta property="og:image" content="https://app.lingkungansehat.my.id/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Logo dan nama LingkunganSehat dengan ilustrasi perbukitan hijau">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#EAF9F1">
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
@@ -31,9 +45,58 @@
   <link rel="icon" type="image/png" href="app_icon.png"/>
 
   <title>LingkunganSehat</title>
-  <link rel="manifest" href="manifest.json">
+  <!-- use-credentials: lets protected Vercel previews load the manifest (needed for install) -->
+  <link rel="manifest" href="manifest.json" crossorigin="use-credentials">
 </head>
 <body>
+  <script>
+    // PWA install support for the in-app "Pasang" banner. The browser's own
+    // install UI is left enabled; the saved event lets the banner reuse it.
+    window.lsPwa = {
+      deferred: null,
+      onChange: null,
+      canInstall() { return this.deferred !== null; },
+      isStandalone() {
+        return window.matchMedia('(display-mode: standalone)').matches ||
+          window.navigator.standalone === true;
+      },
+      isIos() {
+        const ua = window.navigator.userAgent;
+        // iPadOS 13+ Safari reports a Mac user agent; only iPads have touch.
+        return /iphone|ipad|ipod/i.test(ua) ||
+          (/macintosh/i.test(ua) && window.navigator.maxTouchPoints > 1);
+      },
+      isDismissed() {
+        try { return localStorage.getItem('lingkungan_sehat.install_dismissed') === '1'; }
+        catch (_) { return false; }
+      },
+      dismiss() {
+        try { localStorage.setItem('lingkungan_sehat.install_dismissed', '1'); } catch (_) {}
+      },
+      async install() {
+        const prompt = this.deferred;
+        if (!prompt) return 'unavailable';
+        this.deferred = null;
+        prompt.prompt();
+        const choice = await prompt.userChoice;
+        if (this.onChange) this.onChange();
+        return choice.outcome;
+      },
+    };
+    window.addEventListener('beforeinstallprompt', (event) => {
+      window.lsPwa.deferred = event;
+      if (window.lsPwa.onChange) window.lsPwa.onChange();
+    });
+    window.addEventListener('appinstalled', () => {
+      window.lsPwa.deferred = null;
+      if (window.lsPwa.onChange) window.lsPwa.onChange();
+    });
+  </script>
   <script src="flutter_bootstrap.js" async></script>
+  <!-- Vercel Web Analytics (cookieless page views) -->
+  <script>
+    window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+  </script>
+  <script defer src="/_vercel/insights/script.js"></script>
 </body>
 </html>

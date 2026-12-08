@@ -1,6 +1,19 @@
-# HealthyEnvironment App
+# LingkunganSehat
 
-Flutter web app for outdoor environment risk prevention.
+**Live app: [app.lingkungansehat.my.id](https://app.lingkungansehat.my.id)**
+
+LingkunganSehat ("Healthy Environment") is a mobile-first web app that rates the outdoor health risk where you are, right now, as *Rendah*, *Sedang* or *Tinggi* (low, moderate, high). It gives short advice in Bahasa Indonesia. It is built for drivers and riders who spend the day outside.
+
+The app uses your GPS position or a city you enter. It combines four hazards:
+
+- **Air quality:** estimated ISPU, Indonesia's official index, from PM2.5 and PM10 (US EPA AQI shown for comparison)
+- **UV:** the WHO UV Index
+- **Heat:** the NWS heat index from temperature and humidity, raised one level in direct daytime sun
+- **Weather:** thunder, heavy rain, fog and other hazardous conditions
+
+The overall rating is the worst of the four, and data refreshes every five minutes. Ratings are indicative, not medical advice. See [Environmental risk analysis](#environmental-risk-analysis) for thresholds and sources.
+
+**Stack:** Flutter web client, plus a Vercel Node.js function (`api/environment.js`) that proxies WeatherAPI.com so the API key never reaches the browser.
 
 ## Local development
 
@@ -78,14 +91,35 @@ It returns stable safe JSON errors: `invalid_query`, `location_not_found`, `rate
 
 Environment data loads on startup, refreshes every five minutes, stops loading after location, network, or invalid-response failures, preserves last successful readings during refresh failure, and exposes retry. Initial failures provide retry plus manual location entry.
 
-Current verification: `fvm flutter analyze` and `fvm flutter test` pass after integration into `dev-overhaul`. Production builds, Android SDK validation, and deployed integration remain pending.
+## Install and Android widget
+
+- **Web (PWA):** two ways to install. A "Pasang di layar utama" banner below the recommendations (hidden for good once dismissed), and an install button in the header that stays available while the app is installable. Android/Chrome uses the browser install prompt; iOS shows the Share → "Tambah ke Layar Utama" steps. Manifest shortcuts open `?buka=info` (sources) and `?buka=lokasi` (change location).
+- **Android home-screen widget (for a future Play Store build):** `RiskWidgetProvider` (`android/app/src/main/kotlin/.../RiskWidgetProvider.kt`, layout `res/layout/risk_widget.xml`) shows location, risk level, ISPU/UV/temperature and update time. Flutter writes the values through [`home_widget`](https://pub.dev/packages/home_widget) after each successful load (`lib/services/home_widget_sync_android.dart`); the widget does not fetch data itself, so it shows what the app last loaded. It has not been built or run on a device yet. Before publishing, change `applicationId`/`namespace` from `com.example.LingkunganSehat` and add release signing.
 
 ## Environmental risk analysis
 
-Risk uses strongest known hazard across AQI, UV Index, heat exposure, and weather condition. Heat exposure uses the NWS heat-index formula when temperature and relative humidity are available, then falls back to air temperature when humidity is unavailable. AQI, UV, and heat cutoffs are app heuristics: AQI `<51` low, `51–150` moderate, `>=151` high; UV `<3` low, `3–7` moderate, `>=8` high; heat exposure `15 <= T < 30°C` low, `30 <= T < 35°C` moderate, `T >= 35°C` high, air temperature `<15°C` moderate, air temperature `<=0°C` high. Decimal readings stay precise. These are not a validated medical score or probability.
+The overall risk is the highest of four hazard levels (Rendah, Sedang, Tinggi). Every numeric cut-off below comes from the cited source. How each source's categories group into the three app levels is the app's own mapping. Ratings are indicative, not medical advice.
+
+| Hazard | Rendah | Sedang | Tinggi | Source |
+|---|---|---|---|---|
+| Air quality (estimated ISPU from PM2.5/PM10) | Baik (0–50) | Sedang (51–100) | Tidak Sehat and worse (≥101) | [Permen LHK P.14/2020](https://peraturan.bpk.go.id/Details/163466/permen-lhk-no-14-tahun-2020) Lampiran I–II |
+| UV Index | 0–2 | 3–7 | ≥8 | [WHO UV Index](https://www.who.int/news-room/questions-and-answers/item/radiation-the-ultraviolet-%28uv%29-index) action levels; dialog labels use the [ICNIRP](https://www.icnirp.org/en/applications/uv-index/index.html) five categories |
+| Heat (NWS heat index) | below Extreme Caution (<90 °F / 32.2 °C) | Extreme Caution (90–103 °F) | Danger and above (≥103 °F / 39.4 °C) | [NWS heat index classification](https://www.weather.gov/ama/heatindex) |
+| Weather condition | clear, cloud, mist | rain, snow, smoke/haze, fog | thunder, heavy rain/snow, blizzard | [WeatherAPI condition codes](https://www.weatherapi.com/docs/weather_conditions.json), [NWS lightning safety](https://www.weather.gov/safety/lightning-safety) |
+
+- **Direct sun.** NWS heat index values assume shade; full sun can add up to 15 °F. During daylight (`is_day`) with a clear or partly cloudy sky (condition codes 1000/1003), heat risk moves up one NWS level, following OSHA's advice to apply the next highest risk level when working in direct sun ([OSHA, *Using the Heat Index*, archived](https://web.archive.org/web/2013/http://www.osha.gov/SLTC/heatillness/heat_index/protective_measures.html)).
+- **Heat fallback.** Without valid humidity, the heat index falls back to air temperature.
+- **Humidity is information only.** The card shows the [NWS dew point comfort scale](https://www.weather.gov/arx/heat_index) (≤55 °F dry and comfortable, 55–65 °F sticky, ≥65 °F oppressive), with dew point from the Magnus formula. Humidity's effect on the body is already counted through the heat index.
+- **No cold rule.** No credible source supports a cold threshold above freezing for this use case, so cold does not affect the risk.
+- **ISPU.** Sub-indices use the regulation's linear equation and Lampiran I breakpoints (PM2.5: 15.5 / 55.4 / 150.4 / 250.4 / 500 µg/m³; PM10: 50 / 150 / 350 / 420 / 500 µg/m³), rounded as in its worked example (PM2.5 31.4 µg/m³ → ISPU 70). The regulation gives no ISPU value for the top of its ">300" row, so the app uses 500. Air-quality advice quotes Lampiran II ("Apa yang harus dilakukan"). The source file on BPK's database still carries a "RANCANGAN" header, but it is the promulgated text (Berita Negara RI 2020 No. 774).
+- **Estimates, not official readings.** Official ISPU uses 24-hour averages from monitoring stations and up to seven pollutants. The app uses a single current PM2.5/PM10 reading from WeatherAPI's model, so it shows "perkiraan ISPU". The US EPA AQI ([breakpoints](https://aqs.epa.gov/aqsweb/documents/codetables/aqi_breakpoints.html)) appears in the dialog for comparison only.
 
 Invalid or missing readings remain unknown (`null`). Known elevated hazards remain visible when other readings are missing; when every indicator is unknown, UI states risk is unavailable instead of inventing a safe zero. Recommendations stay short and tied to known hazards.
 
-AQI guidance references [EPA AQI breakpoints](https://aqs.epa.gov/aqsweb/documents/codetables/aqi_breakpoints.html) and [EPA PM2.5 rounding/truncation guidance](https://nepis.epa.gov/Exe/ZyPURL.cgi?Dockey=P101AP0Q.TXT). UV guidance references [WHO UV Index guidance](https://www.who.int/news-room/questions-and-answers/item/radiation-the-ultraviolet-%28uv%29-index): protection begins at 3+, with midday exposure avoidance at 8+. Weather condition interpretation references [WeatherAPI condition codes](https://www.weatherapi.com/docs/weather_conditions.json), [NWS heat safety](https://www.weather.gov/safety/heat-during), and [NWS lightning safety](https://www.weather.gov/safety/lightning-safety). PM2.5/PM10-derived AQI is a current-sample estimate, not official daily, NowCast, or all-pollutant AQI.
+The app's Information screen and each metric dialog link to these sources.
 
 If an actual WeatherAPI key was ever supplied to an old client build or external build system, rotate it there. Repository config previously used an empty `OPENWEATHER_KEY` default; no literal credential is confirmed in tracked source. Rotation does not remove secrets from existing build artifacts or repository history.
+
+## License
+
+[MIT](LICENSE)

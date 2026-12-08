@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
@@ -102,7 +101,11 @@ Future<EnvData> loadEnvironment({
         status: EnvironmentStatus.locationUnavailable,
       );
     }
-    query = '${position.latitude},${position.longitude}';
+    // Weather data is far coarser than GPS; ~1.1 km keeps requests cacheable
+    // and avoids sending a precise position.
+    query =
+        '${position.latitude.toStringAsFixed(2)},'
+        '${position.longitude.toStringAsFixed(2)}';
   } else {
     query = requestedQuery;
   }
@@ -134,12 +137,14 @@ Future<EnvData> loadEnvironment({
     location: '${data['location']}',
     localTime: time,
     weather: Weather(
+      ispu: (data['ispu'] as num?)?.toInt(),
       aqi: (data['aqi'] as num?)?.toInt(),
       uv: (data['uv'] as num?)?.toDouble(),
       temp: (data['temp'] as num?)?.toDouble(),
       humidity: (data['humidity'] as num?)?.toDouble(),
       condition: data['condition'] as String?,
       conditionCode: (data['conditionCode'] as num?)?.toInt(),
+      isDay: data['isDay'] as bool?,
     ),
   );
 }
@@ -159,8 +164,13 @@ class LocationService {
       }
 
       return await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.high,
-      ).timeout(const Duration(seconds: 15));
+        // City-level is enough for weather; high accuracy waits for a GPS
+        // fix and drains battery on every refresh.
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.medium,
+          timeLimit: Duration(seconds: 15),
+        ),
+      );
     } catch (_) {
       return null;
     }
@@ -200,6 +210,12 @@ class EnvironmentService {
     final conditionCode = condition['code'] is num
         ? (condition['code'] as num).toInt()
         : null;
+    final isDayFlag = current['is_day'];
+    final isDay = isDayFlag == 1
+        ? true
+        : isDayFlag == 0
+        ? false
+        : null;
     if (temp == null &&
         humidity == null &&
         uv == null &&
@@ -214,6 +230,7 @@ class EnvironmentService {
       'status': EnvironmentStatus.success,
       'location': location['name'],
       'localtime': location['localtime'],
+      'ispu': AirQuality(pm2_5: pm25Value, pm10: pm10Value).ispu,
       'aqi': AirQuality(pm2_5: pm25Value, pm10: pm10Value).aqi,
     };
     if (conditionText != null) result['condition'] = conditionText;
@@ -221,6 +238,7 @@ class EnvironmentService {
     if (temp != null) result['temp'] = temp;
     if (humidity != null) result['humidity'] = humidity;
     if (uv != null) result['uv'] = uv;
+    if (isDay != null) result['isDay'] = isDay;
     return result;
   }
 
@@ -239,7 +257,9 @@ class EnvironmentService {
       if (response.statusCode != 200) return _parseProxyError(response);
       return parseEnvironmentPayload(jsonDecode(response.body));
     } catch (error) {
-      if (error is SocketException || error is TimeoutException) {
+      // package:http raises ClientException for connection failures on every
+      // platform (it wraps dart:io's SocketException on mobile).
+      if (error is http.ClientException || error is TimeoutException) {
         return {'status': EnvironmentStatus.networkError};
       }
       if (error is FormatException || error is TypeError) {

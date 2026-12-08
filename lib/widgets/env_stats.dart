@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../config/app_theme.dart';
 import '../config/colors_theme.dart';
+import '../config/sources.dart';
 import '../models/weather.dart';
 import 'window_dialog.dart';
 
@@ -43,38 +44,46 @@ class _EnvStatsState extends State<EnvStats> {
       builder: (context, constraints) {
         final cards = [
           _StatCard(
-            label: 'AQI',
-            value: weather.aqi?.toString() ?? '-',
-            status: _aqiCardStatus(weather.aqi),
+            label: 'ISPU',
+            value: weather.ispu?.toString() ?? '-',
+            status: _ispuCardStatus(weather.ispu),
             icon: Icons.cloud,
-            accent: EnvStatsColors.getAqiAccent(context, weather.aqi),
+            accent: EnvStatsColors.forSeverity(
+              context,
+              weather.componentSeverity['ISPU'],
+            ),
             compact: widget.compactDashboard,
             comfortable: widget.comfortableDashboard,
             minimal: widget.minimalDashboard,
             height: widget.cardHeight,
             onTap: () => InfoDialog.showMetric(
               context,
-              title: 'Kualitas udara (AQI)',
-              currentValue: weather.aqi == null
-                  ? 'Belum tersedia'
-                  : '${weather.aqi} AQI',
-              currentStatus: _aqiStatus(weather.aqi),
+              title: 'Kualitas udara (ISPU)',
+              currentValue: _ispuDialogValue(weather),
+              currentStatus: _ispuStatus(weather.ispu),
               definition:
-                  'AQI memperkirakan kualitas udara dari konsentrasi PM2.5 dan PM10 saat ini. Nilai ini bukan AQI harian resmi.',
+                  'ISPU (Indeks Standar Pencemar Udara) adalah indeks resmi kualitas udara Indonesia menurut Permen LHK P.14/2020. Nilai ini perkiraan dari satu pembacaan PM2.5 dan PM10 data model, bukan ISPU resmi KLH yang memakai rata-rata 24 jam dari stasiun pemantau. Nilai AQI US EPA ditampilkan sebagai pembanding.',
               impact:
-                  'Nilai tinggi dapat mengiritasi mata dan saluran napas. Anak, lansia, dan orang dengan gangguan pernapasan lebih rentan.',
-              guidance: _aqiGuidance(weather.aqi),
+                  'Udara tercemar dapat mengiritasi mata dan saluran napas. Kelompok sensitif seperti anak, lansia, penderita asma, dan penderita penyakit jantung lebih rentan.',
+              guidance: _ispuGuidance(weather.ispu),
               icon: Icons.cloud_outlined,
-              accent: EnvStatsColors.getAqiAccent(context, weather.aqi),
+              accent: EnvStatsColors.forSeverity(
+                context,
+                weather.componentSeverity['ISPU'],
+              ),
               ranges: const [
-                InfoRange('0-50', 'Baik'),
-                InfoRange('51-100', 'Sedang'),
-                InfoRange('101-150', 'Tidak sehat bagi kelompok sensitif'),
-                InfoRange('151-200', 'Tidak sehat'),
-                InfoRange('201-300', 'Sangat tidak sehat'),
-                InfoRange('301+', 'Berbahaya'),
+                InfoRange('0-50', 'Baik · risiko Rendah'),
+                InfoRange('51-100', 'Sedang · risiko Sedang'),
+                InfoRange('101-200', 'Tidak sehat · risiko Tinggi'),
+                InfoRange('201-300', 'Sangat tidak sehat · risiko Tinggi'),
+                InfoRange('301+', 'Berbahaya · risiko Tinggi'),
               ],
-              activeRange: _aqiRangeIndex(weather.aqi),
+              activeRange: _ispuRangeIndex(weather.ispu),
+              sources: const [
+                Sources.ispuRegulation,
+                Sources.epaAqi,
+                Sources.weatherApi,
+              ],
             ),
           ),
           _StatCard(
@@ -82,7 +91,10 @@ class _EnvStatsState extends State<EnvStats> {
             value: weather.uv?.toStringAsFixed(1) ?? '-',
             status: _uvStatus(weather.uv),
             icon: Icons.wb_sunny_outlined,
-            accent: EnvStatsColors.getUvAccent(context, weather.uv),
+            accent: EnvStatsColors.forSeverity(
+              context,
+              weather.componentSeverity['UV'],
+            ),
             compact: widget.compactDashboard,
             comfortable: widget.comfortableDashboard,
             minimal: widget.minimalDashboard,
@@ -95,20 +107,24 @@ class _EnvStatsState extends State<EnvStats> {
                   : weather.uv!.toStringAsFixed(1),
               currentStatus: _uvStatus(weather.uv),
               definition:
-                  'Indeks UV menunjukkan intensitas radiasi ultraviolet matahari yang dapat mengenai kulit dan mata.',
+                  'Indeks UV menunjukkan intensitas radiasi ultraviolet matahari yang dapat mengenai kulit dan mata. Nama kategori mengikuti skala WHO; tingkat risiko mengikuti tiga tingkat tindakan WHO (0–2, 3–7, 8+).',
               impact:
                   'Paparan tinggi meningkatkan risiko kulit terbakar dan kerusakan mata. Dampak dapat terjadi lebih cepat saat matahari terik.',
               guidance: _uvGuidance(weather.uv),
               icon: Icons.wb_sunny_outlined,
-              accent: EnvStatsColors.getUvAccent(context, weather.uv),
+              accent: EnvStatsColors.forSeverity(
+              context,
+              weather.componentSeverity['UV'],
+            ),
               ranges: const [
-                InfoRange('0-2', 'Rendah'),
-                InfoRange('3-5', 'Sedang'),
-                InfoRange('6-7', 'Tinggi'),
-                InfoRange('8-10', 'Sangat tinggi'),
-                InfoRange('11+', 'Ekstrem'),
+                InfoRange('0-2', 'Rendah · risiko Rendah'),
+                InfoRange('3-5', 'Sedang · risiko Sedang'),
+                InfoRange('6-7', 'Tinggi · risiko Sedang'),
+                InfoRange('8-10', 'Sangat tinggi · risiko Tinggi'),
+                InfoRange('11+', 'Ekstrem · risiko Tinggi'),
               ],
               activeRange: _uvRangeIndex(weather.uv),
+              sources: const [Sources.whoUv, Sources.icnirpUv],
             ),
           ),
           _StatCard(
@@ -116,43 +132,40 @@ class _EnvStatsState extends State<EnvStats> {
             value: weather.temp == null
                 ? '-'
                 : '${weather.temp!.toStringAsFixed(1)}°C',
-            status: _temperatureCardStatus(weather),
+            status: _heatLabel(weather.heatRiskCategory),
             icon: Icons.thermostat_outlined,
-            accent: EnvStatsColors.getTempAccent(
-              context,
-              weather.heatIndex ?? weather.temp,
-            ),
+            accent: EnvStatsColors.forSeverity(context, weather.heatSeverity),
             compact: widget.compactDashboard,
             comfortable: widget.comfortableDashboard,
             minimal: widget.minimalDashboard,
             height: widget.cardHeight,
             onTap: () => InfoDialog.showMetric(
               context,
-              title: 'Suhu udara',
+              title: 'Suhu & indeks panas',
               currentValue: _temperatureDialogValue(weather),
-              currentStatus: _temperatureStatus(
-                weather.heatIndex ?? weather.temp,
-              ),
+              currentStatus: _heatDialogStatus(weather),
               definition:
-                  'Suhu menunjukkan panas atau dingin udara. Jika kelembapan tersedia, risiko panas memakai indeks panas atau suhu yang terasa oleh tubuh.',
+                  'Indeks panas menggabungkan suhu dan kelembapan untuk memperkirakan panas yang terasa oleh tubuh di tempat teduh. Di bawah terik matahari nilainya bisa naik hingga 8°C, jadi saat siang cerah risiko dinaikkan satu tingkat.',
               impact:
-                  'Suhu tinggi dapat memicu dehidrasi dan kelelahan panas. Suhu rendah dapat menyebabkan tubuh kehilangan panas lebih cepat.',
-              guidance: _temperatureGuidance(weather.temp, weather.heatIndex),
+                  'Paparan lama atau aktivitas fisik saat indeks panas tinggi dapat menyebabkan kelelahan, kram panas, kelelahan panas (heat exhaustion), hingga sengatan panas (heat stroke).',
+              guidance: _heatGuidance(weather.heatRiskCategory),
               icon: Icons.thermostat_outlined,
-              accent: EnvStatsColors.getTempAccent(
-                context,
-                weather.heatIndex ?? weather.temp,
-              ),
+              accent: EnvStatsColors.forSeverity(context, weather.heatSeverity),
               ranges: const [
-                InfoRange('<10°C', 'Dingin'),
-                InfoRange('10-20°C', 'Sejuk'),
-                InfoRange('21-30°C', 'Hangat'),
-                InfoRange('31-35°C', 'Panas'),
-                InfoRange('>35°C', 'Sangat panas'),
+                InfoRange('<26,7°C', 'Normal · risiko Rendah'),
+                InfoRange(
+                  '26,7–32,2°C',
+                  'Hati-hati · Rendah (Sedang di bawah terik)',
+                ),
+                InfoRange(
+                  '32,2–39,4°C',
+                  'Ekstra hati-hati · Sedang (Tinggi di bawah terik)',
+                ),
+                InfoRange('39,4–51,7°C', 'Bahaya · Tinggi'),
+                InfoRange('≥51,7°C', 'Bahaya ekstrem · Tinggi'),
               ],
-              activeRange: _temperatureRangeIndex(
-                weather.heatIndex ?? weather.temp,
-              ),
+              activeRange: weather.heatCategory ?? -1,
+              sources: const [Sources.nwsHeatIndex, Sources.oshaHeatIndex],
             ),
           ),
         ];
@@ -181,19 +194,20 @@ class _EnvStatsState extends State<EnvStats> {
               icon: _conditionIcon(widget.weather),
               accent: _conditionAccent(context, widget.weather),
               ranges: const [
-                InfoRange('Normal', 'Cerah, berawan, atau berkabut ringan'),
-                InfoRange('Waspada', 'Hujan, salju, asap, atau kabut tebal'),
+                InfoRange('Normal', 'Cerah, berawan, atau kabut tipis (mist)'),
+                InfoRange('Waspada', 'Hujan, salju, asap, atau kabut (fog)'),
                 InfoRange('Bahaya', 'Petir atau cuaca ekstrem'),
               ],
               activeRange: _conditionRangeIndex(widget.weather),
+              sources: const [Sources.nwsLightning, Sources.weatherApi],
             ),
           ),
           _StatCard(
             label: 'Kelembapan',
             value: _humidityValue(widget.weather.humidity),
-            status: _humidityStatus(widget.weather.humidity),
+            status: _comfortLabel(widget.weather.dewPointComfort),
             icon: Icons.water_drop_outlined,
-            accent: _humidityAccent(context, widget.weather.humidity),
+            accent: _humidityAccent(context, widget.weather),
             compact: widget.compactDashboard,
             comfortable: widget.comfortableDashboard,
             minimal: widget.minimalDashboard,
@@ -201,24 +215,22 @@ class _EnvStatsState extends State<EnvStats> {
             onTap: () => InfoDialog.showMetric(
               context,
               title: 'Kelembapan udara',
-              currentValue: _humidityValue(
-                widget.weather.humidity,
-                unavailable: 'Belum tersedia',
-              ),
-              currentStatus: _humidityStatus(widget.weather.humidity),
+              currentValue: _humidityDialogValue(widget.weather),
+              currentStatus: _comfortLabel(widget.weather.dewPointComfort),
               definition:
-                  'Kelembapan menunjukkan banyaknya uap air di udara dibandingkan kapasitas maksimum udara pada suhu saat ini.',
+                  'Kelembapan relatif menunjukkan banyaknya uap air di udara. Rasa gerah lebih tepat diukur dengan titik embun, yaitu suhu saat udara jenuh uap air. Kategori di bawah memakai titik embun.',
               impact:
-                  'Udara lembap dapat membuat panas terasa lebih berat. Udara terlalu kering dapat memicu rasa tidak nyaman.',
-              guidance: _humidityGuidance(widget.weather.humidity),
+                  'Udara lembap membuat keringat sulit menguap, sehingga panas terasa lebih berat. Pengaruh ini sudah dihitung dalam indeks panas, jadi kelembapan hanya informasi dan tidak dinilai sebagai risiko tersendiri.',
+              guidance: _humidityGuidance(widget.weather.dewPointComfort),
               icon: Icons.water_drop_outlined,
-              accent: _humidityAccent(context, widget.weather.humidity),
+              accent: _humidityAccent(context, widget.weather),
               ranges: const [
-                InfoRange('<40%', 'Kering'),
-                InfoRange('40-70%', 'Nyaman'),
-                InfoRange('>70%', 'Lembap'),
+                InfoRange('≤12,8°C', 'Kering dan nyaman'),
+                InfoRange('12,8–18,3°C', 'Lengket'),
+                InfoRange('≥18,3°C', 'Gerah'),
               ],
-              activeRange: _humidityRangeIndex(widget.weather.humidity),
+              activeRange: widget.weather.dewPointComfort ?? -1,
+              sources: const [Sources.nwsDewPoint],
             ),
           ),
         ];
@@ -259,25 +271,50 @@ class _EnvStatsState extends State<EnvStats> {
     );
   }
 
-  static String _aqiCardStatus(int? value) {
-    if (value == null) return 'Belum tersedia';
-    if (value <= 50) return 'Baik';
-    if (value <= 100) return 'Sedang';
-    if (value <= 150) return 'Sensitif';
-    if (value <= 200) return 'Tidak sehat';
-    if (value <= 300) return 'Sangat buruk';
-    return 'Berbahaya';
+  /// ISPU categories from Permen LHK P.14/2020 Lampiran II.
+  static int _ispuRangeIndex(int? value) {
+    if (value == null) return -1;
+    if (value <= 50) return 0;
+    if (value <= 100) return 1;
+    if (value <= 200) return 2;
+    if (value <= 300) return 3;
+    return 4;
   }
 
-  static String _aqiStatus(int? value) {
-    if (value == null) return 'Data belum tersedia';
-    if (value <= 50) return 'Baik';
-    if (value <= 100) return 'Sedang';
-    if (value <= 150) return 'Tidak sehat bagi kelompok sensitif';
-    if (value <= 200) return 'Tidak sehat';
-    if (value <= 300) return 'Sangat tidak sehat';
-    return 'Berbahaya';
+  static String _ispuStatus(int? value) => switch (_ispuRangeIndex(value)) {
+    -1 => 'Data belum tersedia',
+    0 => 'Baik',
+    1 => 'Sedang',
+    2 => 'Tidak sehat',
+    3 => 'Sangat tidak sehat',
+    _ => 'Berbahaya',
+  };
+
+  static String _ispuCardStatus(int? value) => switch (_ispuRangeIndex(value)) {
+    -1 => 'Belum tersedia',
+    3 => 'Sgt tidak sehat',
+    _ => _ispuStatus(value),
+  };
+
+  static String _ispuDialogValue(Weather weather) {
+    if (weather.ispu == null) return 'Belum tersedia';
+    final aqi = weather.aqi == null ? '' : ' · AQI US EPA ${weather.aqi}';
+    return '${weather.ispu} ISPU$aqi';
   }
+
+  /// "Apa yang harus dilakukan" from Permen LHK P.14/2020 Lampiran II.
+  static String _ispuGuidance(int? value) => switch (_ispuRangeIndex(value)) {
+    -1 => 'Perbarui data sebelum merencanakan aktivitas.',
+    0 => 'Sangat baik melakukan kegiatan di luar.',
+    1 =>
+      'Kelompok sensitif: kurangi aktivitas fisik yang terlalu lama atau berat. Setiap orang: masih dapat beraktivitas di luar.',
+    2 =>
+      'Kelompok sensitif: boleh beraktivitas di luar, tetapi lebih sering beristirahat dan pilih aktivitas ringan; amati gejala batuk atau napas sesak. Setiap orang: kurangi aktivitas fisik yang terlalu lama di luar ruangan.',
+    3 =>
+      'Kelompok sensitif: hindari semua aktivitas di luar. Setiap orang: hindari aktivitas fisik yang terlalu lama di luar ruangan dan pertimbangkan aktivitas di dalam ruangan.',
+    _ =>
+      'Kelompok sensitif: tetap di dalam ruangan dan hanya melakukan sedikit aktivitas. Setiap orang: hindari semua aktivitas di luar.',
+  };
 
   static String _uvStatus(double? value) {
     if (value == null) return 'Belum tersedia';
@@ -288,24 +325,24 @@ class _EnvStatsState extends State<EnvStats> {
     return 'Ekstrem';
   }
 
-  static String _temperatureStatus(double? value) {
-    if (value == null) return 'Belum tersedia';
-    if (value < 10) return 'Dingin';
-    if (value <= 20) return 'Sejuk';
-    if (value <= 30) return 'Hangat';
-    if (value <= 35) return 'Panas';
-    return 'Sangat panas';
-  }
+  /// Indonesian names for the NWS heat index classifications.
+  static String _heatLabel(int? category) => switch (category) {
+    null => 'Belum tersedia',
+    0 => 'Normal',
+    1 => 'Hati-hati',
+    2 => 'Ekstra hati-hati',
+    3 => 'Bahaya',
+    _ => 'Bahaya ekstrem',
+  };
 
-  static String _temperatureCardStatus(Weather weather) {
-    final actual = _temperatureStatus(weather.temp);
-    final heatIndex = weather.heatIndex;
-    if (weather.temp == null ||
-        heatIndex == null ||
-        heatIndex < weather.temp! + 1) {
-      return actual;
+  static String _heatDialogStatus(Weather weather) {
+    final shade = _heatLabel(weather.heatCategory);
+    if (weather.heatCategory == null ||
+        weather.heatRiskCategory == weather.heatCategory) {
+      return shade;
     }
-    return 'Terasa ${_temperatureStatus(heatIndex).toLowerCase()}';
+    final sun = _heatLabel(weather.heatRiskCategory).toLowerCase();
+    return '$shade · $sun di bawah terik';
   }
 
   static String _temperatureDialogValue(Weather weather) {
@@ -316,16 +353,6 @@ class _EnvStatsState extends State<EnvStats> {
     return '$actual · terasa ${heatIndex.toStringAsFixed(1)}°C';
   }
 
-  static int _aqiRangeIndex(int? value) {
-    if (value == null) return -1;
-    if (value <= 50) return 0;
-    if (value <= 100) return 1;
-    if (value <= 150) return 2;
-    if (value <= 200) return 3;
-    if (value <= 300) return 4;
-    return 5;
-  }
-
   static int _uvRangeIndex(double? value) {
     if (value == null) return -1;
     if (value <= 2) return 0;
@@ -333,27 +360,6 @@ class _EnvStatsState extends State<EnvStats> {
     if (value <= 7) return 2;
     if (value <= 10) return 3;
     return 4;
-  }
-
-  static int _temperatureRangeIndex(double? value) {
-    if (value == null) return -1;
-    if (value < 10) return 0;
-    if (value <= 20) return 1;
-    if (value <= 30) return 2;
-    if (value <= 35) return 3;
-    return 4;
-  }
-
-  static String _aqiGuidance(int? value) {
-    if (value == null) return 'Perbarui data sebelum merencanakan aktivitas.';
-    if (value <= 50) return 'Aktivitas luar dapat dilakukan seperti biasa.';
-    if (value <= 100) {
-      return 'Pantau gejala dan kurangi aktivitas berat bila terasa tidak nyaman.';
-    }
-    if (value <= 150) {
-      return 'Kelompok sensitif sebaiknya mengurangi aktivitas berat di luar.';
-    }
-    return 'Batasi aktivitas luar dan gunakan masker yang sesuai.';
   }
 
   static String _uvGuidance(double? value) {
@@ -370,18 +376,13 @@ class _EnvStatsState extends State<EnvStats> {
     return 'Cari tempat teduh saat menunggu order. Gunakan jaket lengan panjang dan tabir surya.';
   }
 
-  static String _temperatureGuidance(double? temperature, double? heatIndex) {
-    if (temperature == null) {
-      return 'Perbarui data sebelum beraktivitas di luar.';
-    }
-    if (temperature < 10) {
-      return 'Gunakan pakaian hangat dan batasi paparan lama.';
-    }
-    final perceivedHeat = heatIndex ?? temperature;
-    if (perceivedHeat <= 30) return 'Sesuaikan pakaian dan tetap cukup minum.';
-    if (perceivedHeat <= 35) return 'Minum cukup dan beristirahat dari panas.';
-    return 'Cari tempat teduh dan kurangi aktivitas fisik berat.';
-  }
+  static String _heatGuidance(int? category) => switch (category) {
+    null => 'Perbarui data sebelum beraktivitas di luar.',
+    0 => 'Tetap minum air secara teratur.',
+    1 => 'Minum air secara teratur dan kenali tanda kelelahan panas.',
+    2 => 'Minum cukup dan istirahat di tempat teduh secara berkala.',
+    _ => 'Cari tempat teduh, minum cukup, dan kurangi aktivitas berat.',
+  };
 
   static String _conditionLabel(Weather weather) {
     final condition = weather.condition?.trim();
@@ -399,7 +400,8 @@ class _EnvStatsState extends State<EnvStats> {
     if (RegExp(r'drizzle|gerimis').hasMatch(text)) return 'Gerimis';
     if (RegExp(r'rain|hujan').hasMatch(text)) return 'Hujan';
     if (RegExp(r'smoke|smoky|haze|asap').hasMatch(text)) return 'Berasap';
-    if (RegExp(r'fog|mist|kabut').hasMatch(text)) return 'Berkabut';
+    if (RegExp(r'fog|kabut').hasMatch(text)) return 'Berkabut';
+    if (text.contains('mist')) return 'Kabut tipis';
     if (RegExp(r'overcast').hasMatch(text)) return 'Mendung';
     if (RegExp(r'cloud|berawan').hasMatch(text)) return 'Berawan';
     if (RegExp(r'clear|sunny|cerah').hasMatch(text)) return 'Cerah';
@@ -427,7 +429,9 @@ class _EnvStatsState extends State<EnvStats> {
     if (label == 'Cerah') return Icons.wb_sunny_outlined;
     if (label == 'Berawan' || label == 'Mendung') return Icons.cloud_outlined;
     if (label == 'Badai petir') return Icons.thunderstorm_outlined;
-    if (label == 'Berkabut' || label == 'Berasap') return Icons.foggy;
+    if (label == 'Berkabut' || label == 'Kabut tipis' || label == 'Berasap') {
+      return Icons.foggy;
+    }
     if (label == 'Salju') return Icons.ac_unit;
     if (label == '-') return Icons.cloud_off_outlined;
     return Icons.umbrella_outlined;
@@ -451,14 +455,13 @@ class _EnvStatsState extends State<EnvStats> {
     return 'Aktivitas luar dapat dilakukan seperti biasa.';
   }
 
-  static String _humidityStatus(double? humidity) {
-    if (humidity == null || humidity < 0 || humidity > 100) {
-      return 'Belum tersedia';
-    }
-    if (humidity < 40) return 'Kering';
-    if (humidity <= 70) return 'Nyaman';
-    return 'Lembap';
-  }
+  /// NWS dew point comfort level names.
+  static String _comfortLabel(int? comfort) => switch (comfort) {
+    null => 'Belum tersedia',
+    0 => 'Nyaman',
+    1 => 'Lengket',
+    _ => 'Gerah',
+  };
 
   static String _humidityValue(double? humidity, {String unavailable = '-'}) {
     if (humidity == null || humidity < 0 || humidity > 100) {
@@ -467,29 +470,24 @@ class _EnvStatsState extends State<EnvStats> {
     return '${humidity.round()}%';
   }
 
-  static int _humidityRangeIndex(double? humidity) {
-    if (humidity == null || humidity < 0 || humidity > 100) return -1;
-    if (humidity < 40) return 0;
-    if (humidity <= 70) return 1;
-    return 2;
+  static String _humidityDialogValue(Weather weather) {
+    final value = _humidityValue(weather.humidity, unavailable: 'Belum tersedia');
+    final dewPoint = weather.dewPoint;
+    if (dewPoint == null) return value;
+    return '$value · titik embun ${dewPoint.toStringAsFixed(1)}°C';
   }
 
-  static Color _humidityAccent(BuildContext context, double? humidity) {
-    final range = _humidityRangeIndex(humidity);
-    if (range == -1) return context.appColors.muted;
-    if (range == 1) return context.appColors.green;
-    return context.appColors.orange;
-  }
+  /// Humidity is information only, so it uses a neutral colour.
+  static Color _humidityAccent(BuildContext context, Weather weather) =>
+      weather.dewPointComfort == null
+      ? context.appColors.muted
+      : context.appColors.blue;
 
-  static String _humidityGuidance(double? humidity) {
-    final range = _humidityRangeIndex(humidity);
-    if (range == -1) return 'Perbarui data sebelum beraktivitas di luar.';
-    if (range == 0) return 'Minum cukup dan lindungi kulit dari udara kering.';
-    if (range == 2) {
-      return 'Minum cukup dan beristirahat bila panas terasa berat.';
-    }
-    return 'Kelembapan berada dalam rentang nyaman.';
-  }
+  static String _humidityGuidance(int? comfort) => switch (comfort) {
+    null => 'Perbarui data sebelum beraktivitas di luar.',
+    0 => 'Tidak perlu tindakan khusus untuk kelembapan.',
+    _ => 'Minum air secara teratur; risiko panas dihitung lewat indeks panas.',
+  };
 }
 
 class _CardRow extends StatelessWidget {

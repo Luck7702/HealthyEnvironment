@@ -8,8 +8,12 @@ import 'package:lingkungan_sehat/models/weather.dart';
 import 'package:lingkungan_sehat/screens/information.dart';
 import 'package:lingkungan_sehat/screens/settings.dart';
 import 'package:lingkungan_sehat/services/environment.dart';
+import 'package:lingkungan_sehat/services/home_widget_sync.dart';
+import 'package:lingkungan_sehat/services/pwa_install.dart';
+import 'package:lingkungan_sehat/services/share_message.dart';
 import 'package:lingkungan_sehat/widgets/brand_mark.dart';
 import 'package:lingkungan_sehat/widgets/env_stats.dart';
+import 'package:lingkungan_sehat/widgets/install_banner.dart';
 import 'package:lingkungan_sehat/widgets/location_bar.dart';
 import 'package:lingkungan_sehat/widgets/recommendation_list.dart';
 import 'package:lingkungan_sehat/widgets/risk_meter.dart';
@@ -29,7 +33,11 @@ class HomeScreenState extends State<HomeScreen> {
     weather: Weather.emptyWeather,
     status: EnvironmentStatus.empty,
   );
+  static const _refreshInterval = Duration(minutes: 5);
+
   Timer? _refreshTimer;
+  late final AppLifecycleListener _lifecycle;
+  DateTime? _lastLoadedAt;
   bool loading = true;
   bool refreshing = false;
   String? errorStatus;
@@ -42,15 +50,52 @@ class HomeScreenState extends State<HomeScreen> {
     super.initState();
 
     initializeEnvironment();
+    _startRefreshTimer();
+    // No polling (API calls, GPS) while the tab or app is in the background.
+    _lifecycle = AppLifecycleListener(
+      onHide: () => _refreshTimer?.cancel(),
+      onShow: _resumeRefresh,
+    );
+    _openShortcutTarget();
+  }
+
+  void _startRefreshTimer() {
+    _refreshTimer?.cancel();
     _refreshTimer = Timer.periodic(
-      const Duration(minutes: 5),
+      _refreshInterval,
       (_) => initializeEnvironment(showLoading: false),
     );
+  }
+
+  /// Back in the foreground: refresh at once if the data went stale while
+  /// hidden, then resume the regular interval.
+  void _resumeRefresh() {
+    final last = _lastLoadedAt;
+    if (last == null || DateTime.now().difference(last) >= _refreshInterval) {
+      initializeEnvironment(showLoading: false);
+    }
+    _startRefreshTimer();
+  }
+
+  /// Opens the screen requested by a home-screen shortcut (web manifest
+  /// `shortcuts`), e.g. `?buka=info` or `?buka=lokasi`.
+  void _openShortcutTarget() {
+    final target = Uri.base.queryParameters['buka'];
+    if (target != 'info' && target != 'lokasi') return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (target == 'info') {
+        _openInformation();
+      } else {
+        _openLocationSearch();
+      }
+    });
   }
 
   @override
   void dispose() {
     _refreshTimer?.cancel();
+    _lifecycle.dispose();
     super.dispose();
   }
 
@@ -90,6 +135,8 @@ class HomeScreenState extends State<HomeScreen> {
     if (!mounted || requestId != _environmentRequestId) return;
 
     if (freshData.status == EnvironmentStatus.success) {
+      syncHomeWidget(freshData);
+      _lastLoadedAt = DateTime.now();
       setState(() {
         envData = freshData;
         loading = false;
@@ -138,9 +185,7 @@ class HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _share() async {
-    await Share.share(
-      'Cek kondisi lingkungan sekitar di LingkunganSehat.\nhttps://app.lingkungansehat.my.id',
-    );
+    await SharePlus.instance.share(ShareParams(text: shareMessage(envData)));
   }
 
   @override
@@ -245,6 +290,7 @@ class HomeScreenState extends State<HomeScreen> {
                     _PageHeader(
                       compact: compact,
                       narrow: phone,
+                      tight: constraints.maxWidth < 380,
                       comfortable: tallPhone,
                       onShare: _share,
                       onInformation: _openInformation,
@@ -308,6 +354,8 @@ class HomeScreenState extends State<HomeScreen> {
                         comfortable: tallPhone,
                         minimalDashboard: true,
                       ),
+                      const SizedBox(height: 16),
+                      const InstallBanner(),
                     ] else ...[
                       SizedBox(height: gap),
                       _RiskPanel(
@@ -336,6 +384,8 @@ class HomeScreenState extends State<HomeScreen> {
                       ),
                       const SizedBox(height: 12),
                       RecommendationSection(weather: envData.weather),
+                      const SizedBox(height: 12),
+                      const InstallBanner(),
                     ],
                   ],
                 ),
@@ -360,6 +410,10 @@ class HomeScreenState extends State<HomeScreen> {
 class _PageHeader extends StatelessWidget {
   final bool compact;
   final bool narrow;
+
+  /// Small phones (under 380 px, e.g. 360 and 375) where four full-size
+  /// buttons would shrink the title too much.
+  final bool tight;
   final bool comfortable;
   final VoidCallback onShare;
   final VoidCallback onInformation;
@@ -368,6 +422,7 @@ class _PageHeader extends StatelessWidget {
   const _PageHeader({
     required this.compact,
     required this.narrow,
+    required this.tight,
     required this.comfortable,
     required this.onShare,
     required this.onInformation,
@@ -376,6 +431,16 @@ class _PageHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Rebuilds when the browser reports that the app can (or can no longer)
+    // be installed, to show or hide the header install button.
+    return ValueListenableBuilder<PwaInstallMode>(
+      valueListenable: pwaInstallMode,
+      builder: (context, installMode, _) => _buildHeader(context, installMode),
+    );
+  }
+
+  Widget _buildHeader(BuildContext context, PwaInstallMode installMode) {
+    final installable = installMode != PwaInstallMode.none;
     final markSize = narrow
         ? comfortable
               ? 36.0
@@ -390,18 +455,16 @@ class _PageHeader extends StatelessWidget {
         : compact
         ? 20.0
         : 30.0;
-    final subtitleSize = narrow
-        ? 10.0
-        : compact
-        ? 12.0
-        : 16.0;
+    // Four buttons on a small phone: slightly smaller so the title stays
+    // readable. Wider phones keep the 44 px touch target.
+    final shrink = installable && tight;
     final buttonSize = narrow
-        ? 44.0
+        ? (shrink ? 40.0 : 44.0)
         : compact
         ? 44.0
         : 56.0;
     final iconSize = narrow
-        ? 21.0
+        ? (shrink ? 20.0 : 21.0)
         : compact
         ? 21.0
         : 27.0;
@@ -416,35 +479,20 @@ class _PageHeader extends StatelessWidget {
         BrandMark(size: markSize),
         SizedBox(width: narrow ? 8 : 15),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'LingkunganSehat',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: context.appColors.forest,
-                  fontSize: titleSize,
-                  height: 1.2,
-                  fontWeight: FontWeight.w700,
-                ),
+          // Shrinks instead of cutting the name off on narrow phones.
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'LingkunganSehat',
+              maxLines: 1,
+              style: TextStyle(
+                color: context.appColors.forest,
+                fontSize: titleSize,
+                height: 1.2,
+                fontWeight: FontWeight.w700,
               ),
-              if (!compact) ...[
-                const SizedBox(height: 4),
-                Text(
-                  'Lingkungan lebih sehat, hidup lebih baik',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: context.appColors.muted,
-                    fontSize: subtitleSize,
-                    height: 1,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
-            ],
+            ),
           ),
         ),
       ],
@@ -453,6 +501,16 @@ class _PageHeader extends StatelessWidget {
     final actions = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (installable) ...[
+          _HeaderAction(
+            tooltip: 'Pasang aplikasi',
+            icon: Icons.install_mobile,
+            size: buttonSize,
+            iconSize: iconSize,
+            onPressed: () => installApp(context, installMode),
+          ),
+          SizedBox(width: actionGap),
+        ],
         _HeaderAction(
           tooltip: 'Bagikan',
           icon: Icons.share_outlined,
@@ -554,7 +612,7 @@ class _RiskPanel extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             Image.asset(
-              'assets/illustrations/risk-landscape.png',
+              'assets/illustrations/risk-landscape.webp',
               fit: compact ? BoxFit.fill : BoxFit.cover,
               alignment: Alignment.bottomCenter,
             ),
