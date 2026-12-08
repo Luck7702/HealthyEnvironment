@@ -9,7 +9,6 @@ import 'package:lingkungan_sehat/screens/information.dart';
 import 'package:lingkungan_sehat/screens/settings.dart';
 import 'package:lingkungan_sehat/services/environment.dart';
 import 'package:lingkungan_sehat/services/home_widget_sync.dart';
-import 'package:lingkungan_sehat/services/location_preferences.dart';
 import 'package:lingkungan_sehat/services/pwa_install.dart';
 import 'package:lingkungan_sehat/services/share_message.dart';
 import 'package:lingkungan_sehat/widgets/brand_mark.dart';
@@ -50,8 +49,7 @@ class HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
 
-    _activeQuery = readSavedLocation();
-    initializeEnvironment(query: _activeQuery);
+    initializeEnvironment();
     _startRefreshTimer();
     // No polling (API calls, GPS) while the tab or app is in the background.
     _lifecycle = AppLifecycleListener(
@@ -137,9 +135,6 @@ class HomeScreenState extends State<HomeScreen> {
     if (!mounted || requestId != _environmentRequestId) return;
 
     if (freshData.status == EnvironmentStatus.success) {
-      if (effectiveQuery != null && effectiveQuery.isNotEmpty) {
-        saveLocation(effectiveQuery);
-      }
       syncHomeWidget(freshData);
       _lastLoadedAt = DateTime.now();
       setState(() {
@@ -160,6 +155,11 @@ class HomeScreenState extends State<HomeScreen> {
           ? freshData.location.trim()
           : effectiveQuery;
     });
+  }
+
+  Future<void> _refreshLiveLocation() {
+    _activeQuery = null;
+    return initializeEnvironment(showLoading: false);
   }
 
   void _openLocationSearch() {
@@ -390,7 +390,15 @@ class HomeScreenState extends State<HomeScreen> {
                   ],
                 ),
               );
-              return hasData ? SingleChildScrollView(child: content) : content;
+              return RefreshIndicator(
+                onRefresh: _refreshLiveLocation,
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  child: hasData
+                      ? content
+                      : SizedBox(height: constraints.maxHeight, child: content),
+                ),
+              );
             },
           ),
         ),
