@@ -165,7 +165,12 @@ class _EnvStatsState extends State<EnvStats> {
                 InfoRange('≥51,7°C', 'Bahaya ekstrem · Tinggi'),
               ],
               activeRange: weather.heatCategory ?? -1,
-              sources: const [Sources.nwsHeatIndex, Sources.oshaHeatIndex],
+              sources: const [
+                Sources.nwsHeatIndex,
+                Sources.nwsHeatIndexEquation,
+                Sources.oshaHeatHazards,
+                Sources.oshaHeatIndex,
+              ],
             ),
           ),
         ];

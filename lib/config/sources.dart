@@ -27,6 +27,14 @@ class Sources {
     'NOAA/NWS: klasifikasi indeks panas',
     'https://www.weather.gov/ama/heatindex',
   );
+  static const nwsHeatIndexEquation = Source(
+    'NOAA/NWS WPC: persamaan indeks panas (Rothfusz)',
+    'https://www.wpc.ncep.noaa.gov/html/heatindex_equation.shtml',
+  );
+  static const oshaHeatHazards = Source(
+    'OSHA: bahaya paparan panas',
+    'https://www.osha.gov/heat-exposure/hazards',
+  );
   static const oshaHeatIndex = Source(
     'OSHA: Using the Heat Index (arsip)',
     'https://web.archive.org/web/2013/http://www.osha.gov/SLTC/heatillness/heat_index/protective_measures.html',
@@ -54,6 +62,8 @@ class Sources {
     whoUv,
     icnirpUv,
     nwsHeatIndex,
+    nwsHeatIndexEquation,
+    oshaHeatHazards,
     oshaHeatIndex,
     nwsDewPoint,
     nwsLightning,

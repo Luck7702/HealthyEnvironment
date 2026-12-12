@@ -50,6 +50,9 @@ class Weather {
     return values;
   }
 
+  /// NOAA/NWS Heat Index in °C using the Steadman simple estimate and Rothfusz
+  /// regression with low/high-humidity adjustments (NWS Technical Attachment
+  /// SR 90-23). Source: https://www.wpc.ncep.noaa.gov/html/heatindex_equation.shtml
   double? get heatIndex {
     if (temp == null || humidity == null) return null;
     if (humidity! < 0 || humidity! > 100) return null;
@@ -82,8 +85,8 @@ class Weather {
     return (heatIndexF - 32) * 5 / 9;
   }
 
-  /// Dew point in °C from [temp] and [humidity] (Magnus formula with
-  /// a = 17.62, b = 243.12 °C).
+  /// Dew point in °C from [temp] and [humidity] using the Magnus formula with
+  /// Sonntag (1990) / WMO constants (a = 17.62, b = 243.12 °C).
   double? get dewPoint {
     if (temp == null || humidity == null) return null;
     if (humidity! <= 0 || humidity! > 100) return null;
