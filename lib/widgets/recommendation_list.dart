@@ -177,73 +177,62 @@ class _RecommendationTile extends StatelessWidget {
         borderRadius: radius,
         side: BorderSide(color: context.appColors.line),
       ),
-      child: InkWell(
-        borderRadius: radius,
-        onTap: () {},
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            minHeight: compact
-                ? minimal
-                      ? 72
-                      : comfortable
-                      ? 60
-                      : 52
-                : 68,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          minHeight: compact
+              ? minimal
+                    ? 72
+                    : comfortable
+                    ? 60
+                    : 52
+              : 68,
+        ),
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 14 : 18,
+            vertical: minimal
+                ? 14
+                : compact
+                ? comfortable
+                      ? 8
+                      : 6
+                : 9,
           ),
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: compact ? 14 : 18,
-              vertical: minimal
-                  ? 14
-                  : compact
-                  ? comfortable
-                        ? 8
-                        : 6
-                  : 9,
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: compact ? 40 : 46,
-                  height: compact ? 40 : 46,
-                  decoration: BoxDecoration(
-                    color: recommendation.background,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    recommendation.icon,
-                    color: recommendation.color,
-                    size: compact ? 25 : 30,
-                  ),
+          child: Row(
+            children: [
+              Container(
+                width: compact ? 40 : 46,
+                height: compact ? 40 : 46,
+                decoration: BoxDecoration(
+                  color: recommendation.background,
+                  shape: BoxShape.circle,
                 ),
-                SizedBox(width: compact ? 12 : 18),
-                Expanded(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 570),
-                    child: Text(
-                      compact
-                          ? recommendation.text.replaceAll('\n', ' ')
-                          : recommendation.text,
-                      maxLines: compact ? 3 : 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: context.appColors.ink,
-                        fontSize: compact ? 14 : 16,
-                        height: compact ? 1.35 : 1.15,
-                        fontWeight: FontWeight.w400,
-                      ),
+                child: Icon(
+                  recommendation.icon,
+                  color: recommendation.color,
+                  size: compact ? 25 : 30,
+                ),
+              ),
+              SizedBox(width: compact ? 12 : 18),
+              Expanded(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 570),
+                  child: Text(
+                    compact
+                        ? recommendation.text.replaceAll('\n', ' ')
+                        : recommendation.text,
+                    maxLines: compact ? 3 : 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: context.appColors.ink,
+                      fontSize: compact ? 14 : 16,
+                      height: compact ? 1.35 : 1.15,
+                      fontWeight: FontWeight.w400,
                     ),
                   ),
                 ),
-                SizedBox(width: compact ? 4 : 8),
-                if (!minimal)
-                  Icon(
-                    Icons.chevron_right,
-                    color: context.appColors.muted,
-                    size: compact ? 20 : 25,
-                  ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
