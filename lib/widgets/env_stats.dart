@@ -318,10 +318,10 @@ class _EnvStatsState extends State<EnvStats> {
 
   static String _uvStatus(double? value) {
     if (value == null) return 'Belum tersedia';
-    if (value <= 2) return 'Rendah';
-    if (value <= 5) return 'Sedang';
-    if (value <= 7) return 'Tinggi';
-    if (value <= 10) return 'Sangat tinggi';
+    if (value < 3) return 'Rendah';
+    if (value < 6) return 'Sedang';
+    if (value < 8) return 'Tinggi';
+    if (value < 11) return 'Sangat tinggi';
     return 'Ekstrem';
   }
 
@@ -355,22 +355,22 @@ class _EnvStatsState extends State<EnvStats> {
 
   static int _uvRangeIndex(double? value) {
     if (value == null) return -1;
-    if (value <= 2) return 0;
-    if (value <= 5) return 1;
-    if (value <= 7) return 2;
-    if (value <= 10) return 3;
+    if (value < 3) return 0;
+    if (value < 6) return 1;
+    if (value < 8) return 2;
+    if (value < 11) return 3;
     return 4;
   }
 
   static String _uvGuidance(double? value) {
     if (value == null) return 'Perbarui data sebelum beraktivitas di luar.';
-    if (value <= 2) {
+    if (value < 3) {
       return 'Gunakan jaket atau pakaian lengan panjang. Pakai tabir surya jika berkendara lama.';
     }
-    if (value <= 5) {
+    if (value < 6) {
       return 'Gunakan jaket lengan panjang dan tabir surya. Istirahat di tempat teduh saat menunggu order.';
     }
-    if (value <= 7) {
+    if (value < 8) {
       return 'Gunakan jaket lengan panjang dan tabir surya. Kurangi waktu di bawah matahari langsung.';
     }
     return 'Cari tempat teduh saat menunggu order. Gunakan jaket lengan panjang dan tabir surya.';
