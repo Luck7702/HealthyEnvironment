@@ -44,6 +44,13 @@ void main() {
     expect(find.text('Saran untuk Anda'), findsOneWidget);
     expect(find.byType(SingleChildScrollView), findsOneWidget);
     expect(find.byKey(const Key('recommendations-list')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('recommendations-list')),
+        matching: find.byIcon(Icons.chevron_right),
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets(
@@ -306,6 +313,87 @@ void main() {
     expect(find.textContaining('terasa'), findsWidgets);
     expect(find.text('39,4–51,7°C'), findsOneWidget);
     expect(find.text('Bahaya'), findsWidgets);
+  });
+
+  testWidgets('fractional UV aligns card and dialog category with risk level', (
+    WidgetTester tester,
+  ) async {
+    const lowDecimalUv = EnvData(
+      location: 'Jakarta',
+      localTime: '09:00',
+      weather: Weather(ispu: 30, uv: 2.5, temp: 25, humidity: 50),
+      status: EnvironmentStatus.success,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(
+          key: const ValueKey('uv-low-decimal'),
+          environmentLoader: ({String? query}) async => lowDecimalUv,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('UV'));
+    await tester.pumpAndSettle();
+    expect(find.text('2.5'), findsWidgets);
+    expect(find.text('Rendah'), findsWidgets);
+    expect(find.text('Sedang'), findsNothing);
+    await tester.tap(find.text('Tutup'));
+    await tester.pumpAndSettle();
+
+    const highModerateDecimalUv = EnvData(
+      location: 'Jakarta',
+      localTime: '11:30',
+      weather: Weather(ispu: 30, uv: 7.5, temp: 25, humidity: 50),
+      status: EnvironmentStatus.success,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(
+          key: const ValueKey('uv-moderate-decimal'),
+          environmentLoader: ({String? query}) async => highModerateDecimalUv,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('UV'));
+    await tester.pumpAndSettle();
+    expect(find.text('7.5'), findsWidgets);
+    expect(find.text('Tinggi'), findsWidgets);
+    expect(find.text('Sangat tinggi'), findsNothing);
+  });
+
+  testWidgets('settings opens location search and omits read-only chevrons', (
+    WidgetTester tester,
+  ) async {
+    final queries = <String?>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(
+          environmentLoader: ({String? query}) async {
+            queries.add(query);
+            return environment;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Pengaturan'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pengaturan'), findsOneWidget);
+    expect(find.byIcon(Icons.chevron_right), findsOneWidget);
+
+    await tester.tap(find.text('Lokasi saat ini'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Surabaya');
+    await tester.tap(find.widgetWithText(FilledButton, 'Cari'));
+    await tester.pumpAndSettle();
+
+    expect(queries, contains('Surabaya'));
   });
 
   testWidgets('swipe reveals weather and humidity metrics on mobile', (
