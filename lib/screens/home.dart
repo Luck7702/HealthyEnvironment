@@ -180,7 +180,9 @@ class HomeScreenState extends State<HomeScreen> {
   void _openSettings() {
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => const SettingsScreen()),
+      MaterialPageRoute(
+        builder: (_) => SettingsScreen(onChangeLocation: _openLocationSearch),
+      ),
     );
   }
 

@@ -4,7 +4,9 @@ import '../config/app_theme.dart';
 import '../config/theme_controller.dart';
 
 class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key});
+  final VoidCallback? onChangeLocation;
+
+  const SettingsScreen({super.key, this.onChangeLocation});
 
   @override
   Widget build(BuildContext context) {
@@ -53,18 +55,27 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          _SettingTile(
+          const _SettingTile(
             icon: Icons.language_outlined,
             title: 'Bahasa',
             subtitle: 'Bahasa Indonesia',
-            trailing: Icon(Icons.chevron_right, color: context.appColors.muted),
           ),
           const SizedBox(height: 12),
           _SettingTile(
             icon: Icons.location_on_outlined,
             title: 'Lokasi saat ini',
-            subtitle: 'Ubah lokasi dari halaman utama',
-            trailing: Icon(Icons.chevron_right, color: context.appColors.muted),
+            subtitle: onChangeLocation != null
+                ? 'Ketuk untuk mengganti lokasi'
+                : 'Ubah lokasi dari halaman utama',
+            trailing: onChangeLocation != null
+                ? Icon(Icons.chevron_right, color: context.appColors.muted)
+                : null,
+            onTap: onChangeLocation == null
+                ? null
+                : () {
+                    Navigator.pop(context);
+                    onChangeLocation!();
+                  },
           ),
         ],
       ),
@@ -76,24 +87,22 @@ class _SettingTile extends StatelessWidget {
   final IconData icon;
   final String title;
   final String subtitle;
-  final Widget trailing;
+  final Widget? trailing;
+  final VoidCallback? onTap;
 
   const _SettingTile({
     required this.icon,
     required this.title,
     required this.subtitle,
-    required this.trailing,
+    this.trailing,
+    this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final radius = BorderRadius.circular(16);
+    final content = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: context.appColors.line),
-      ),
       child: Row(
         children: [
           Container(
@@ -131,9 +140,20 @@ class _SettingTile extends StatelessWidget {
               ],
             ),
           ),
-          trailing,
+          if (trailing != null) trailing!,
         ],
       ),
+    );
+
+    return Material(
+      color: Theme.of(context).colorScheme.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: radius,
+        side: BorderSide(color: context.appColors.line),
+      ),
+      child: onTap != null
+          ? InkWell(onTap: onTap, borderRadius: radius, child: content)
+          : content,
     );
   }
 }
